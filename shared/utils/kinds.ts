@@ -1,5 +1,5 @@
 // The three top-level collections. id = folder in content/ and URL segment.
-export const KINDS = ['ly-thuyet', 'lam-sang', 'sach'] as const
+export const KINDS = ['lam-sang','ly-thuyet', 'sach'] as const
 export type Kind = (typeof KINDS)[number]
 
 export const isKind = (v: unknown): v is Kind => KINDS.includes(v as Kind)
