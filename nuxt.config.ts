@@ -211,7 +211,7 @@ export default defineNuxtConfig({
   },
   pwa: {
     registerType: 'autoUpdate',
-    injectRegister: null, // disable auto-registration -- we'll register manually, deferred
+    injectRegister: null, // disable generated script injection
     manifest: {
       name: 'Isolde',
       short_name: 'Isolde',
@@ -222,10 +222,9 @@ export default defineNuxtConfig({
     pwaAssets: {
       image: 'public/logo.svg',
     },
-    workbox: {
+    generateSW: {
       globPatterns: ['**/*.{js,css,html,png,svg,ico}'],
-      navigateFallback: '/',
-      navigateFallbackDenylist: [/^\/api\//], // optional, good practice
+      navigateFallback: null,
       maximumFileSizeToCacheInBytes: 3000000,
     },
     client: {

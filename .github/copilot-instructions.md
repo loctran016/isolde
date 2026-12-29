@@ -3,7 +3,7 @@
 ## Project Identity
 
 - `Isolde` là web app cá nhân (PWA) gồm: kho tri thức y khoa (`/notes`), luyện đề trắc nghiệm y khoa (PMT EMS), theo dõi thể chất (Fitness), nhật ký lâm sàng/kỹ năng (Medic), thiền định và thói quen.
-- Stack thực tế: **Nuxt 4.6.2**, **Vue 3.5.44**, **TypeScript 7**, **UnoCSS 66.11 / `@unocss/nuxt`**, **Reka UI 2.11**, **`@nuxtjs/supabase` 2.1**, **comark-content 0.4.1** và **`@comark/nuxt` 0.9**. Các thư viện khác gồm: ECharts 6 / `nuxt-echarts`, TanStack Vue Table 8, ExcelJS 4, abcjs 6, `@nuxtjs/cloudinary` 4 và Motion, Regle, VueUse.
+- Stack package hiện tại: **Nuxt `^4.6.3`**, **Vue `^3.5.44`**, **TypeScript `^7.0.0`**, **UnoCSS `^66.11.0` / `@unocss/nuxt`**, **Reka UI `^2.11.0`**, **`@nuxtjs/supabase` `2.2.3`**, **`@comark/vue` `0.11.0`** và **comark-content `^0.9.1`**. PWA dùng **`@vite-pwa/nuxt` `2.0.5`** và **`@vite-pwa/assets-generator` `^2.0.0`**; các thư viện khác gồm ECharts 6 / `nuxt-echarts`, TanStack Vue Table 8, ExcelJS 4, abcjs 6, Cloudinary 4, Motion, Regle và VueUse.
 - Dùng **Bun** cho cài đặt và dev/build tùy package script: `bun install`, `bun run dev`, `bun run build`. Package scripts hiện dùng `node` để chạy phần lớn script mjs/CLI; không thay bằng `npm`/`yarn`/`pnpm`.
 - Chạy được trên Linux/WSL/macOS/Windows: dùng Node `path` trong JS và `pathlib.Path` trong Python, không hardcode dấu `/` hay `\`.
 - Người dùng là sinh viên y; nội dung học thuật chủ yếu bằng **tiếng Việt**. Comment và UI text giữ tiếng Việt nhất quán với code hiện có.
@@ -65,7 +65,7 @@
 - Mọi component/page/layout/composable/util/plugin nằm trong `app/`. Tận dụng auto-import của Nuxt/Vue; không import thừa `ref`, `computed`, `useFetch` và các auto-import khác.
 - Component dùng `<script setup lang="ts">`. Khai báo type cho props/emits, không dùng `any` nếu có thể tránh.
 - Không thêm `future.compatibilityVersion` vào `nuxt.config.ts`; giữ `compatibilityDate: '2025-07-15'`.
-- Nuxt cấu hình Supabase SSR bằng `useSsrCookies: true`, PWA đăng ký thủ công qua plugin và PWA toast, không bật đăng ký tự động PWA.
+- Nuxt cấu hình Supabase SSR bằng `useSsrCookies: true`; PWA dùng Nuxt client plugin để cung cấp `$pwa` cho toast. `injectRegister: null` chỉ tắt script injection, không tắt client registration; nếu muốn đăng ký deferred thủ công, cần xử lý `client.registerPlugin` cùng `$pwa` để tránh đăng ký trùng.
 - `nuxt.config.ts` có route rules: `/manifest.webmanifest`, `/dev-sw.js`, `/sw.js` không SSR/prerender; `/musical`, `/gallery`, `/` và `/notes` được prerender. Các trang khác mặc định dynamic SSR.
 - UI phải responsive, ưu tiên mobile + iPad + Mobile Safari (PWA). Kiểm tra tràn ngang dưới `sm`, dùng `min-w-0`, `truncate`, `flex-wrap`, `overflow-hidden`, `safe-area`/`dvh` khi phù hợp.
 - Giữ `components` với `path: '~/components'` và `pathPrefix: false`.
@@ -89,7 +89,8 @@
 
 - Thư viện nặng (`ExcelJS`, `abcjs`, ECharts, Cloudinary) chỉ import động khi tính năng thực sự dùng. Ví dụ pattern hiện có: ECharts qua `nuxt-echarts/vue-echarts`, ExcelJS trong `useMeditationExport`, abcjs trong `ABCRenderer`.
 - Giữ `manualChunks` trong `nuxt.config.ts`: `vendor-echarts`, `vendor-excel`, `vendor-cloudinary`, `vendor-reka`. Không đổi chunking/PWA service worker khi chưa cần.
-- Workbox: cache `js/css/html/png/svg/ico`, `navigateFallback: '/'`, deny `/api/**`, giới hạn file 3 MB. PWA registry dùng chế độ thủ công, deferred.
+- PWA v2 dùng `unplugin-pwa`; cấu hình Workbox đặt trong `pwa.generateSW` (không dùng khóa `workbox` đã deprecated). Chỉ precache `js/css/html/png/svg/ico`, giới hạn file 3 MB và đặt `navigateFallback: null`: Nuxt mặc định fallback về `baseURL` (`/`), app SSR không được trả trang chủ cho URL trang khác khi navigation/cache lỗi.
+- PWA giữ `registerType: 'autoUpdate'`, manifest/assets và toast trạng thái. `injectRegister: null` chỉ tắt generated script injection; Nuxt client plugin vẫn bật mặc định qua `client.registerPlugin`, còn `app/plugins/pwa-idle-register.client.ts` cũng tự gọi đăng ký service worker, nên kiểm tra tránh đăng ký trùng khi thay đổi luồng này. `@vite-pwa/assets-generator` v2 là ESM-only, cần Node `>=20.19.0`.
 - Ảnh dùng Cloudinary/định dạng tối ưu, khai báo `width`/`height` khi có thể để tránh layout shift.
 
 ### Comark-content, Supabase và dữ liệu
@@ -122,12 +123,15 @@
 
 ### Quy trình script
 
-- `bun run dev`: chạy `predev` → `bun scripts/sync-exams.mjs --quiet`, rồi `node scripts/build-graph.mjs` và `nuxt dev`.
-- `bun run build`: `node scripts/format-md.mjs --cites`, `node scripts/build-graph.mjs`, `comark-content snapshot`, rồi `nuxt build`; `prebuild` đồng bộ đề trước build.
+- `bun run dev`: `node scripts/build-graph.mjs && nuxt dev`.
+- `bun run build`: `prebuild` đồng bộ đề qua `bun scripts/sync-exams.mjs --quiet`, sau đó chạy `node scripts/format-md.mjs --cites`, `node scripts/build-graph.mjs`, `comark-content snapshot`, `pwa-assets-generator --preset minimal-2023 public/logo.svg` và `nuxt build`.
 - `bun run generate`: `node scripts/build-graph.mjs && nuxt generate`.
 - `bun run graph`: `node scripts/build-graph.mjs`.
 - `bun run format:md`: `node scripts/format-md.mjs`.
 - `bun run analyze`: `nuxt analyze --no-serve`.
+- `bun run preview`: `nuxt preview`.
+- `bun run generate-pwa-assets`: `pwa-assets-generator --preset minimal-2023 public/logo.svg`.
+- `bun install` chạy `postinstall: nuxt prepare`.
 - `bun scripts/sync-exams.mjs [--dry-run] [--prune] [--quiet]`: đồng bộ `content/exams/` sang `public/data/exams/`; `--prune` mới xóa file thừa ở đích.
 - `bun scripts/build-graph.mjs`: quét `.md` trong `content/`, bỏ thư mục/entry bắt đầu `.`, đọc wiki-link và tính backlink ra `public/graph.json`.
 - `bun scripts/format-md.mjs [--dry] [--plain] [--cites]`: chuẩn hóa Markdown note; script đặt `TARGET_DIR='content/'` và không đọc đề bằng đuôi `.md`.
@@ -190,6 +194,8 @@ bun run dev
 bun run build
 bun run generate
 bun run analyze
+bun run preview
+bun run generate-pwa-assets
 bunx nuxi typecheck
 bun scripts/build-graph.mjs
 bun scripts/format-md.mjs
