@@ -7,7 +7,7 @@
  * (scrollbar hidden). There is no responsive re-layout: it is always a matrix.
  *
  * Nothing is added behind your back: filters only appear when the YAML lists them in
- * `filters: [display, group, course]`. A block is either one matrix (columns + rows at the
+ * `filters: [display, group, course, cls]`. A block is either one matrix (columns + rows at the
  * top level) or several matrices behind clickable tab boxes (`tabs: [...]`). A matrix (or a
  * tab) can also be split into sibling sections with `sections: [...]`, each with its own
  * `title`, `columns` and `rows`.
@@ -19,11 +19,14 @@ const props = defineProps<{ source: string }>()
 
 /* ------------------------------------------------------------------ types */
 type Course = 'a' | 'c' | 'n' | 'x'
-type FilterKey = 'display' | 'group' | 'course'
+type FilterKey = 'display' | 'group' | 'course' | 'cls'
+// role of a paraclinical test: chẩn đoán, loại trừ, phân biệt, theo dõi
+type Role = 'cd' | 'lt' | 'pb' | 'td'
 interface Item {
   text: string
   kind?: string
   course?: Course
+  role?: Role
   flag: boolean
 }
 interface Cell {
@@ -70,6 +73,7 @@ interface Model {
   groupLabel: string
   kindLabels: Record<string, string>
   courseLabels: Record<Course, string>
+  clsLabels: Record<Role, string>
   legend?: Course[]
   columnStyle: 'box' | 'plain'
   cellStyle: 'outline' | 'fill'
@@ -97,6 +101,29 @@ const COURSE_ALIAS: Record<string, Course> = {
 const asCourse = (v: unknown): Course | undefined =>
   v == null ? undefined : COURSE_ALIAS[String(v).trim().toLowerCase()]
 
+const ROLES: Role[] = ['cd', 'lt', 'pb', 'td']
+// item syntax: `{ cls: cd, t: "..." }`; the Vietnamese names work too
+const ROLE_ALIAS: Record<string, Role> = {
+  cd: 'cd',
+  cđ: 'cd',
+  'chẩn đoán': 'cd',
+  lt: 'lt',
+  'loại trừ': 'lt',
+  pb: 'pb',
+  'phân biệt': 'pb',
+  td: 'td',
+  'theo dõi': 'td',
+}
+const asRole = (v: unknown): Role | undefined =>
+  v == null ? undefined : ROLE_ALIAS[String(v).trim().normalize('NFC').toLowerCase()]
+// can be overridden with `clsLabels`
+const DEFAULT_ROLES: Record<Role, string> = {
+  cd: 'Chẩn đoán',
+  lt: 'Loại trừ',
+  pb: 'Phân biệt',
+  td: 'Theo dõi',
+}
+
 const DEFAULT_KINDS: Record<string, string> = { LS: 'Lâm sàng', CLS: 'Cận lâm sàng' }
 // legend text (can be overridden with `courseLabels`)
 const DEFAULT_LEGEND: Record<Course, string> = {
@@ -116,12 +143,14 @@ function toItem(raw: unknown): Item | null {
   let text = ''
   let kind: string | undefined
   let course: Course | undefined
+  let role: Role | undefined
   let flag = false
   if (raw != null && typeof raw === 'object' && !Array.isArray(raw)) {
     const o = raw as Record<string, unknown>
     text = asText(o.t ?? o.text)
     kind = asText(o.k ?? o.kind).toUpperCase() || undefined
     course = asCourse(o.c ?? o.course)
+    role = asRole(o.cls)
     flag = o.u === true || o.unverified === true
   } else if (typeof raw === 'string' || typeof raw === 'number') {
     text = asText(raw)
@@ -132,7 +161,7 @@ function toItem(raw: unknown): Item | null {
     flag = true
     text = text.replace(/\s*\*\s*$/, '')
   }
-  return { text, kind, course, flag }
+  return { text, kind, course, role, flag }
 }
 
 function toCell(raw: unknown): Cell {
@@ -228,10 +257,17 @@ function normalize(src: string): Model {
     if (c) courseLabels[c] = asText(v)
   }
 
+  const clsLabels = { ...DEFAULT_ROLES }
+  for (const [k, v] of Object.entries((doc.clsLabels ?? {}) as Record<string, unknown>)) {
+    const r = asRole(k)
+    if (r && asText(v)) clsLabels[r] = asText(v)
+  }
+
   const filters: FilterKey[] = []
   for (const f of Array.isArray(doc.filters) ? doc.filters : []) {
-    if (f === 'display' || f === 'group' || f === 'course') filters.push(f)
-    else warnings.push(`Bộ lọc "${f}" không tồn tại (dùng: display, group, course).`)
+    if (f === 'display' || f === 'group' || f === 'course' || f === 'cls')
+      filters.push(f)
+    else warnings.push(`Bộ lọc "${f}" không tồn tại (dùng: display, group, course, cls).`)
   }
 
   const intro: IntroBox[] = (Array.isArray(doc.intro) ? doc.intro : []).map((b: any) => ({
@@ -253,6 +289,7 @@ function normalize(src: string): Model {
     groupLabel: asText(doc.groupLabel) || 'Nhóm',
     kindLabels: { ...DEFAULT_KINDS, ...(doc.kinds ?? {}) },
     courseLabels,
+    clsLabels,
     legend,
     columnStyle: doc.columnStyle === 'box' ? 'box' : 'plain',
     cellStyle: doc.cellStyle === 'fill' ? 'fill' : 'outline',
@@ -282,7 +319,7 @@ const view = computed<Tab | undefined>(
 const viewRows = computed(() => view.value?.blocks.flatMap((b) => b.rows) ?? [])
 
 /* ----------------------------------------------------------------- filters */
-const state = reactive({ display: 'all', group: 'all', course: 'all' })
+const state = reactive({ display: 'all', group: 'all', course: 'all', cls: 'all' })
 
 const kinds = computed(() => {
   const set = new Set<string>()
@@ -303,10 +340,24 @@ const coursesPresent = computed(() => {
   return set
 })
 
+const rolesPresent = computed(() => {
+  const set = new Set<Role>()
+  viewRows.value.forEach((r) =>
+    Object.values(r.cells).forEach((c) => c.items.forEach((i) => i.role && set.add(i.role))),
+  )
+  return set
+})
+// a role picked in one tab is ignored in a tab that does not have it
+const activeRole = computed(() =>
+  model.value?.filters.includes('cls') && rolesPresent.value.has(state.cls as Role)
+    ? state.cls
+    : 'all',
+)
+
 interface FilterDef {
   key: FilterKey
   label: string
-  options: { value: string; label: string }[]
+  options: { value: string; label: string; role?: Role }[]
 }
 const filterDefs = computed<FilterDef[]>(() => {
   const m = model.value
@@ -329,6 +380,19 @@ const filterDefs = computed<FilterDef[]>(() => {
         options: [
           { value: 'all', label: 'Tất cả' },
           ...groups.value.map((g) => ({ value: g, label: g })),
+        ],
+      })
+    } else if (key === 'cls' && rolesPresent.value.size) {
+      defs.push({
+        key,
+        label: 'CLS',
+        options: [
+          { value: 'all', label: 'Tất cả' },
+          ...ROLES.filter((r) => rolesPresent.value.has(r)).map((r) => ({
+            value: r,
+            label: m.clsLabels[r],
+            role: r,
+          })),
         ],
       })
     } else if (key === 'course') {
@@ -395,9 +459,11 @@ const blockViews = computed<BlockView[]>(() => {
             .map((i) => ({
               ...i,
               dim:
-                m.filters.includes('course') &&
-                state.course !== 'all' &&
-                (i.course ?? row.course ?? 'n') !== state.course,
+                (m.filters.includes('course') &&
+                  state.course !== 'all' &&
+                  (i.course ?? row.course ?? 'n') !== state.course) ||
+                // items without a role (notes, alternatives) are never dimmed by `cls`
+                (activeRole.value !== 'all' && !!i.role && i.role !== activeRole.value),
             }))
           return { col, items, na: items.length ? undefined : cell.na }
         }),
@@ -436,6 +502,7 @@ const PALETTE: Record<string, string> = {
 }
 const dotColor = (v?: string) => (v ? (PALETTE[v.toLowerCase()] ?? v) : undefined)
 const courseVar = (c?: Course) => `var(--cm-course-${c ?? 'n'})`
+const roleVar = (r: Role) => `var(--cm-role-${r})`
 
 const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : []))
 </script>
@@ -500,10 +567,12 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
           :key="o.value"
           type="button"
           class="cm-chip"
-          :class="{ 'is-on': state[f.key] === o.value }"
+          :class="{ 'is-on': state[f.key] === o.value, 'cm-chip--role': o.role }"
+          :style="o.role ? { '--c': roleVar(o.role) } : undefined"
           :aria-pressed="state[f.key] === o.value"
           @click="state[f.key] = o.value"
         >
+          <i v-if="o.role" class="cm-dot" aria-hidden="true" />
           {{ o.label }}
         </button>
       </div>
@@ -581,8 +650,18 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
                             :class="{ 'is-hollow': it.course === 'x' }"
                             :style="{ '--c': courseVar(it.course) }"
                           />
+                          <i
+                            v-if="it.role"
+                            class="cm-dot cm-dot--item"
+                            :style="{ '--c': roleVar(it.role) }"
+                          />
                           <span class="cm-text">
                             <span v-if="showTags && it.kind" class="cm-tag">{{ it.kind }}</span
+                            ><strong
+                              v-if="it.role"
+                              class="cm-role"
+                              :style="{ color: roleVar(it.role) }"
+                              >{{ model.clsLabels[it.role] + ': ' }}</strong
                             >{{ it.text
                             }}<sup
                               v-if="it.flag"
@@ -643,6 +722,10 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
   --cm-course-c: #7f77dd;
   --cm-course-n: #878787;
   --cm-course-x: #878787;
+  --cm-role-cd: #15803d;
+  --cm-role-lt: #dc2626;
+  --cm-role-pb: #9333ea;
+  --cm-role-td: #2563eb;
   margin: 1.5rem 0;
   font-size: var(--cm-fs);
   line-height: 1.4;
@@ -653,6 +736,10 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
   --cm-accent-fg: color-mix(in srgb, #7dd3fc 85%, currentColor);
   --cm-amber: #fbbf24;
   --cm-blue: #60a5fa;
+  --cm-role-cd: #4ade80;
+  --cm-role-lt: #f87171;
+  --cm-role-pb: #c084fc;
+  --cm-role-td: #60a5fa;
 }
 .cm-title {
   font-weight: 700;
@@ -725,6 +812,19 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
 .cm-chip.is-on {
   background: color-mix(in srgb, var(--cm-bg) 82%, currentColor);
   border-color: var(--cm-line-strong);
+}
+.cm-chip--role {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-color: color-mix(in srgb, var(--c) 55%, transparent);
+}
+.cm-chip--role:hover {
+  border-color: var(--c);
+}
+.cm-chip--role.is-on {
+  background: color-mix(in srgb, var(--cm-bg) 80%, var(--c));
+  border-color: var(--c);
 }
 .cm-chip:focus-visible,
 .cm-scroll:focus-visible {
@@ -876,6 +976,9 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
   color: var(--cm-muted);
   border: 1px solid var(--cm-line-strong);
   border-radius: 4px;
+}
+.cm-role {
+  font-weight: 600;
 }
 .cm-flag {
   margin-left: 1px;
