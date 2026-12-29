@@ -93,7 +93,7 @@ const spots = computed(() =>
                   "
                 >
                   <span :class="s.icon" class="text-xl" aria-hidden="true" />
-                  <span class="whitespace-nowrap text-[11px] font-medium leading-tight">
+                  <span class="whitespace-nowrap text-[10px] font-medium leading-tight">
                     {{ s.label }}
                   </span>
                 </div>
