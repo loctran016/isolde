@@ -40,8 +40,8 @@ const search = ref('')
 
 // Icon classes are written out in full here so UnoCSS can find them
 const kindTabs: { id: Kind; label: string; icon: string }[] = [
-  { id: 'ly-thuyet', label: 'Lý thuyết', icon: 'i-tabler-notebook' },
   { id: 'lam-sang', label: 'Lâm sàng', icon: 'i-tabler-stethoscope' },
+  { id: 'ly-thuyet', label: 'Lý thuyết', icon: 'i-tabler-notebook' },
   { id: 'sach', label: 'Sách', icon: 'i-tabler-books' },
 ]
 const activeKind = computed(() => kindTabs.find((k) => k.id === selectedKind.value)!)
