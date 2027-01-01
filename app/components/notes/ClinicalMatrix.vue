@@ -20,8 +20,8 @@ const props = defineProps<{ source: string }>()
 /* ------------------------------------------------------------------ types */
 type Course = 'a' | 'c' | 'n' | 'x'
 type FilterKey = 'display' | 'group' | 'course' | 'cls'
-// role of a paraclinical test: chẩn đoán, loại trừ, phân biệt, theo dõi
-type Role = 'cd' | 'lt' | 'pb' | 'td'
+// CLS roles. Existing keys (cd/lt/pb/td) are preserved for backward compatibility.
+type Role = 'cd' | 'lt' | 'pb' | 'td' | 'md' | 'nn'
 interface Item {
   text: string
   kind?: string
@@ -101,7 +101,7 @@ const COURSE_ALIAS: Record<string, Course> = {
 const asCourse = (v: unknown): Course | undefined =>
   v == null ? undefined : COURSE_ALIAS[String(v).trim().toLowerCase()]
 
-const ROLES: Role[] = ['cd', 'lt', 'pb', 'td']
+const ROLES: Role[] = ['cd', 'lt', 'pb', 'md', 'nn', 'td']
 // item syntax: `{ cls: cd, t: "..." }`; the Vietnamese names work too
 const ROLE_ALIAS: Record<string, Role> = {
   cd: 'cd',
@@ -113,6 +113,12 @@ const ROLE_ALIAS: Record<string, Role> = {
   'phân biệt': 'pb',
   td: 'td',
   'theo dõi': 'td',
+  md: 'md',
+  'đánh giá mức độ': 'md',
+  'mức độ': 'md',
+  nn: 'nn',
+  'tìm nguyên nhân': 'nn',
+  'nguyên nhân': 'nn',
 }
 const asRole = (v: unknown): Role | undefined =>
   v == null ? undefined : ROLE_ALIAS[String(v).trim().normalize('NFC').toLowerCase()]
@@ -122,6 +128,8 @@ const DEFAULT_ROLES: Record<Role, string> = {
   lt: 'Loại trừ',
   pb: 'Phân biệt',
   td: 'Theo dõi',
+  md: 'Mức độ',
+  nn: 'Nguyên nhân',
 }
 
 const DEFAULT_KINDS: Record<string, string> = { LS: 'Lâm sàng', CLS: 'Cận lâm sàng' }
@@ -726,6 +734,8 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
   --cm-role-lt: #dc2626;
   --cm-role-pb: #9333ea;
   --cm-role-td: #2563eb;
+  --cm-role-md: #d97706;
+  --cm-role-nn: #0891b2;
   margin: 1.5rem 0;
   font-size: var(--cm-fs);
   line-height: 1.4;
@@ -740,6 +750,8 @@ const warn = computed(() => (import.meta.dev ? (model.value?.warnings ?? []) : [
   --cm-role-lt: #f87171;
   --cm-role-pb: #c084fc;
   --cm-role-td: #60a5fa;
+  --cm-role-md: #fbbf24;
+  --cm-role-nn: #67e8f9;
 }
 .cm-title {
   font-weight: 700;
