@@ -32,7 +32,7 @@ const isSm = breakpoints.greaterOrEqual('sm') // phones show a shorter paginatio
 // 12 below lg (divides the 2- and 3-column grids), 24 from lg up (divides 3 and 4 columns)
 const itemsPerPage = computed(() => (isLg.value ? 16 : 12))
 const currentPage = ref(1)
-const selectedKind = ref<Kind>('ly-thuyet')
+const selectedKind = ref<Kind>('lam-sang')
 const selectedSubject = ref('all')
 const selectedTopic = ref('all') // subfolder inside the chosen subject
 const onlyTodo = ref(false)
