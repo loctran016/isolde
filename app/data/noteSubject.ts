@@ -1,4 +1,15 @@
 export default {
-  'Noi Khoa': 'i-healthicons:medicines-24px',
-  'Tieu Hoa': 'i-healthicons:gastroenterology',
+  'Triệu chứng': 'i-healthicons:stethoscope',
+  'Gan mật tuỵ': 'i-healthicons:gastroenterology',
+  'Tiêu hoá': 'i-healthicons:gastroenterology',
+  'Tiêu hóa': 'i-healthicons:gastroenterology',
+  'Hậu môn': 'i-healthicons:gastroenterology',
+  'Trực tràng': 'i-healthicons:gastroenterology',
+  'Dược lâm sàng': 'i-healthicons:medicines-24px',
+  'Cấp cứu': 'i-healthicons:ambulance',
+  'Hô hấp': 'i-healthicons:lungs',
+  'Thận niệu': 'i-healthicons:kidneys',
+  'Thận': 'i-healthicons:kidneys',
+  'Tim mạch': 'i-healthicons:cardiology',
+  'Nội khoa': 'i-healthicons:medicines-24px',
 }

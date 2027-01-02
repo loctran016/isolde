@@ -122,10 +122,25 @@ type NoteCard = {
 }
 
 // Folder names may come back as "Nội khoa", "Noi-khoa"..., so compare them loosely
-const iconKey = (s: string) => normalize(s).replace(/[^a-z0-9]/g, '')
-const subjectIcons = new Map(
-  Object.entries(noteSubject as Record<string, string>).map(([name, icon]) => [iconKey(name), icon]),
-)
+// Bỏ số thứ tự đầu (0., 1., 1.2...) + dấu câu, chỉ giữ chữ/số để so khớp contain
+const iconKey = (s: string) =>
+  normalize(s)
+    .replace(/^\d+(\.\d+)*[\.\s]*/, '')
+    .replace(/[^a-z0-9]/g, '')
+
+// Sắp xếp key dài trước để ưu tiên cụm từ chuyên biệt hơn
+const subjectIcons = Object.entries(noteSubject as Record<string, string>)
+  .map(([name, icon]) => ({ key: iconKey(name), icon }))
+  .filter((x) => x.key)
+  .sort((a, b) => b.key.length - a.key.length)
+
+function resolveSubjectIcon(subject: string) {
+  const target = iconKey(subject)
+  return (
+    subjectIcons.find(({ key }) => target.includes(key))?.icon ??
+    'i-healthicons:medicines-24px'
+  )
+}
 
 // Every note below a folder, however deep
 const leaves = (items: NavigationItem[] = []): NavigationItem[] =>
@@ -145,7 +160,7 @@ const notePages = computed<NoteCard[]>(() => {
       description: page.description,
       subject,
       topic,
-      icon: subjectIcons.get(iconKey(subject)) ?? 'i-healthicons:medicines-24px',
+      icon: resolveSubjectIcon(subject),
       searchKey: normalize(`${title} ${topic}`),
     }
   })
@@ -308,8 +323,9 @@ watch([selectedKind, selectedSubject, selectedTopic, search, onlyTodo], () => {
 </script>
 
 <template>
-  <div class="i-healthicons:gastroenterology hidden"></div>
-  <div class="i-healthicons:medicines-24px hidden"></div>
+  <div
+  class="hidden i-healthicons:gastroenterology i-healthicons:medicines-24px i-healthicons:stethoscope i-healthicons:ambulance i-healthicons:lungs i-healthicons:kidneys i-healthicons:cardiology"
+></div>
   <main class="mx-auto pb-4 w-full max-w-6xl px-3 md:px-6">
     <div class="my-4 lg:my-6 space-y-4">
       <!-- Title: its round icon opens the radial menu that switches collection -->
